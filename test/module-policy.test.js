@@ -26,3 +26,15 @@ test('entitlement does not bypass maintenance or institutional settings', () => 
 test('enabled module without entitlement stays unavailable', () => {
   assert.equal(isModuleAvailable({organization:{id:'other',active:true,enabledModules:['news']}, module:'news',platformActive:true}), false);
 });
+
+test('solidarity network is free independently of paid entitlements', () => {
+  for (const entitlements of [undefined, [], ['schedules']]) {
+    const organization = {id:'partner', active:true, enabledModules:['solidarityNetwork'], entitlements};
+    assert.equal(hasEntitlement(organization, 'solidarityNetwork'), true);
+    assert.equal(isModuleAvailable({organization, module:'solidarityNetwork', platformActive:true}), true);
+    assert.equal(isModuleAvailable({organization, module:'solidarityNetwork', platformActive:false}), false);
+    assert.equal(hasEntitlement(organization, 'whiteLabel'), false);
+  }
+  assert.equal(hasEntitlement(null, 'solidarityNetwork'), false);
+  assert.equal(hasEntitlement({id:''}, 'solidarityNetwork'), false);
+});
