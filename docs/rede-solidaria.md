@@ -22,7 +22,7 @@ Status: especificação inicial, não implementada. Separada das contribuições
 - Não publicar casos de menores identificáveis; solicitações por adulto responsável. Sem fotos obrigatórias ou provas de pobreza públicas.
 - LGPD: informações religiosas e de saúde podem ser sensíveis; definir base legal, transparência, direitos do titular, prazos de retenção e responsabilidades antes de produção.
 - Testes obrigatórios: não membro sem acesso; publicação sem aprovação impossível; ausência de campos privados na leitura pública; parceiro não lê caso privado; concorrência de reservas; cancelamentos; confirmação de entrega; revogação de compartilhamento; bloqueio de doação direta de medicamentos.
-- Nação Santa terá direito de uso sem assinatura, como os demais módulos. Implementação após fundação de identidade e autorização; rede interinstitucional após piloto local.
+- A Rede Solidária é permanentemente gratuita para todas as organizações cadastradas, inclusive sem plano pago. Sem comissão, publicidade comercial no módulo, cobrança por pedido, doação, entrega, administração ou conexão entre igrejas. Cadastro, verificação institucional, moderação, privacidade e manutenção continuam obrigatórios; serviços essenciais de notificações e gestão da rede não podem depender de módulos pagos. Implementação após fundação de identidade e autorização; rede interinstitucional após piloto local.
 
 ## Referências públicas consultadas (2026-12-05)
 - iHope: https://ihopebrasil.org/como-doar — moderação, pontos parceiros e confirmação de entrega.
