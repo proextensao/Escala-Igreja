@@ -15,7 +15,7 @@ Status: arquitetura inicial; não implantada. A branch main permanece como legad
 2. Escalas: preservar geração, regras especiais de louvor, disponibilidade, histórico e PDF; adicionar conflitos por UID, publicação, presença e trocas.
 3. Comunicação: avisos, notícias, eventos, devocionais, notificações e chat ministerial; compartilhamento assistido via WhatsApp.
 4. Vida comunitária: aniversários com adesão voluntária, caronas com contato e localização restritos, atendimento pastoral, pedidos de oração com destinatários autorizados, diário pessoal.
-5. Contribuições: inicialmente exibição de dados institucionais verificados e PIX oficial da instituição; não armazenar credenciais bancárias ou processar cartões. Conciliação automatizada só após avaliação de provedor.
+5. Contribuições: cadastro da chave PIX oficial por organização, nome do beneficiário e banco; exibir chave para copiar, sem QR Code na versão inicial, sem intermediação nem confirmação automática de pagamento. Preferir CNPJ ou chave aleatória institucional. Alterações exigem autorização financeira específica, reautenticação, auditoria e confirmação antes de publicar; titularidade não é comprovada por validação de formato. Conciliação automatizada só após avaliação de provedor.
 6. Identidade Android: APK institucional da organização inicial; futuro pipeline de ícones adaptativos, assinatura e identificadores por variante; distribuição personalizada sob direito de uso.
 
 ## Segurança e privacidade
