@@ -2,7 +2,7 @@
 
 // Pure draft generator: inputs must be authorized, normalized and scoped by backend.
 // Greedy heuristic, not a global optimization solver. Publication must revalidate transactionally.
-function generateSchedule(input) {
+function runSchedule(input, selections) {
   const { organizationId, teamId, events, volunteers, publishedAssignments = [], minRestDays = 7, allowRestRelaxation = false, allowDualRole = false, minTransitionMinutes = 0 } = input || {};
   const id = x => typeof x === 'string' && x.length > 0 && x === x.trim() && !x.includes('/');
   const requireThat = (ok, reason) => { if (!ok) throw new TypeError(reason); };
@@ -36,6 +36,19 @@ function generateSchedule(input) {
     requireThat(!(a.teamId === teamId && eventIds.has(a.eventId)),'Remove superseded assignments for events being regenerated');
     assigned.push(a);
   }
+  const selected = new Map();
+  if (selections !== undefined) {
+    requireThat(Array.isArray(selections), 'Invalid draft assignments');
+    for (const row of selections) {
+      requireThat(row && id(row.eventId) && id(row.slotId) && (row.uid === null || id(row.uid)), 'Invalid draft assignment');
+      const e = events.find(e => e.id === row.eventId);
+      requireThat(e && e.slots.some(s => s.id === row.slotId), 'Unknown draft slot');
+      const key = JSON.stringify([row.eventId,row.slotId]);
+      requireThat(!selected.has(key), 'Duplicate draft slot');
+      selected.set(key,row.uid);
+    }
+    requireThat(selected.size === events.reduce((n,e)=>n+e.slots.length,0), 'Incomplete draft');
+  }
   const monthCount = (uid,e) => new Set(assigned.filter(a=>a.uid===uid && a.teamId===teamId && a.date.slice(0,7)===e.date.slice(0,7)).map(a=>a.eventId)).size;
   const previousCount = (uid,e) => new Set(publishedAssignments.filter(a=>a.uid===uid && a.teamId===teamId && a.date.slice(0,7)<e.date.slice(0,7)).map(a=>a.date.slice(0,7)+'/'+a.eventId)).size;
   const sameEvent = (a,e) => a.teamId===teamId && a.eventId===e.id;
@@ -62,7 +75,19 @@ function generateSchedule(input) {
         relaxed = candidates.length > 0;
       }
       candidates.sort((a,b)=>monthCount(a.uid,e)-monthCount(b.uid,e)||previousCount(a.uid,e)-previousCount(b.uid,e)||cmp(a.uid,b.uid));
-      const v = candidates[0];
+      let v = candidates[0];
+      if (selections !== undefined) {
+        const uid = selected.get(JSON.stringify([e.id,s.id]));
+        v = uid === null ? undefined : volunteers.find(v=>v.uid===uid);
+        relaxed = false;
+        if (uid !== null) {
+          requireThat(v, 'Unknown draft volunteer');
+          if (!eligible(v,e,s,false)) {
+            requireThat(allowRestRelaxation && eligible(v,e,s,true), 'Ineligible draft volunteer');
+            relaxed = true;
+          }
+        }
+      }
       const row = {eventId:e.id,slotId:s.id,role:s.role,group:s.group,uid:v?v.uid:null};
       output.push(row);
       if (!v) warnings.push({eventId:e.id,slotId:s.id,code:'UNFILLED'});
@@ -75,4 +100,10 @@ function generateSchedule(input) {
   return { status:'draft', assignments:output, warnings };
 }
 
-module.exports = { generateSchedule };
+function generateSchedule(input) { return runSchedule(input); }
+function validateSchedule(input, selections) {
+  if (!Array.isArray(selections)) throw new TypeError('Draft assignments required');
+  return runSchedule(input, selections);
+}
+
+module.exports = { generateSchedule, validateSchedule };
