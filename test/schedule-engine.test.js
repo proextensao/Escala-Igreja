@@ -54,3 +54,22 @@ function cases(test, assert, generateSchedule) {
 }
 
 cases(test, assert, generateSchedule);
+
+test('transition buffer blocks adjacent commitments only when configured', () => {
+  const org='o', team='t', date='2027-01-03';
+  const event={id:'e',organizationId:org,teamId:team,date,start:date+'T18:00:00-03:00',end:date+'T19:00:00-03:00',slots:[{id:'s',role:'sound',group:'general'}]};
+  const volunteer={uid:'a',organizationId:org,teamId:team,roles:['sound'],availableDates:[date],monthlyLimit:2,active:true};
+  const previous={uid:'a',organizationId:org,teamId:'other',eventId:'p',date,start:date+'T17:00:00-03:00',end:date+'T18:00:00-03:00',status:'published'};
+  const input={organizationId:org,teamId:team,events:[event],volunteers:[volunteer],publishedAssignments:[previous]};
+  assert.equal(generateSchedule(input).assignments[0].uid,'a');
+  assert.equal(generateSchedule({...input,minTransitionMinutes:15}).assignments[0].uid,null);
+  assert.throws(()=>generateSchedule({...input,minTransitionMinutes:-1}));
+  assert.throws(()=>generateSchedule({...input,events:[{...event,start:date+'T24:00:00-03:00',end:'2027-01-04T01:00:00-03:00'}]}));
+});
+test('prior published service breaks equal monthly workload ties', () => {
+  const date='2027-01-10', org='o', team='t';
+  const event={id:'e',organizationId:org,teamId:team,date,start:date+'T18:00:00-03:00',end:date+'T19:00:00-03:00',slots:[{id:'s',role:'sound',group:'general'}]};
+  const volunteer={organizationId:org,teamId:team,roles:['sound'],availableDates:[date],monthlyLimit:2,active:true};
+  const previous={uid:'a',organizationId:org,teamId:team,eventId:'p',date:'2026-12-20',start:'2026-12-20T17:00:00-03:00',end:'2026-12-20T18:00:00-03:00',status:'published'};
+  assert.equal(generateSchedule({organizationId:org,teamId:team,events:[event],volunteers:[{...volunteer,uid:'a'},{...volunteer,uid:'b'}],publishedAssignments:[previous]}).assignments[0].uid,'b');
+});
