@@ -3,17 +3,17 @@
 // Pure draft generator: inputs must be authorized, normalized and scoped by backend.
 // Greedy heuristic, not a global optimization solver. Publication must revalidate transactionally.
 function generateSchedule(input) {
-  const { organizationId, teamId, events, volunteers, publishedAssignments = [], minRestDays = 7, allowRestRelaxation = false, allowDualRole = false } = input || {};
+  const { organizationId, teamId, events, volunteers, publishedAssignments = [], minRestDays = 7, allowRestRelaxation = false, allowDualRole = false, minTransitionMinutes = 0 } = input || {};
   const id = x => typeof x === 'string' && x.length > 0 && x === x.trim() && !x.includes('/');
   const requireThat = (ok, reason) => { if (!ok) throw new TypeError(reason); };
   const date = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && Number.isFinite(Date.parse(x+'T00:00:00Z')) && new Date(x+'T00:00:00Z').toISOString().slice(0,10) === x;
-  const instant = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(x) && date(x.slice(0,10)) && Number.isFinite(Date.parse(x));
+  const instant = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:Z|[+-]\d{2}:\d{2})$/.test(x) && date(x.slice(0,10)) && Number.isFinite(Date.parse(x));
   const interval = x => x && date(x.date) && instant(x.start) && instant(x.end) && x.start.slice(0,10) === x.date && Date.parse(x.start) < Date.parse(x.end);
-  const overlap = (a,b) => Date.parse(a.start) < Date.parse(b.end) && Date.parse(b.start) < Date.parse(a.end);
+  const overlap = (a,b) => Date.parse(a.start) < Date.parse(b.end) + minTransitionMinutes * 60000 && Date.parse(b.start) < Date.parse(a.end) + minTransitionMinutes * 60000;
   const days = (a,b) => Math.abs(Date.parse(a+'T00:00:00Z') - Date.parse(b+'T00:00:00Z')) / 86400000;
   const cmp = (a,b) => a < b ? -1 : a > b ? 1 : 0;
   requireThat(id(organizationId) && id(teamId) && Array.isArray(events) && Array.isArray(volunteers) && Array.isArray(publishedAssignments), 'Invalid schedule scope');
-  requireThat(Number.isInteger(minRestDays) && minRestDays >= 0 && typeof allowRestRelaxation === 'boolean' && typeof allowDualRole === 'boolean','Invalid scheduling policy');
+  requireThat(Number.isInteger(minRestDays) && minRestDays >= 0 && typeof allowRestRelaxation === 'boolean' && typeof allowDualRole === 'boolean' && Number.isInteger(minTransitionMinutes) && minTransitionMinutes >= 0 && minTransitionMinutes <= 1440,'Invalid scheduling policy');
   const eventIds = new Set(), people = new Set(), assigned = [], output = [], warnings = [];
   for (const e of events) {
     requireThat(interval(e) && id(e.id) && !eventIds.has(e.id) && e.organizationId === organizationId && e.teamId === teamId && Array.isArray(e.slots) && e.slots.length > 0,'Invalid or duplicated event');
@@ -37,6 +37,7 @@ function generateSchedule(input) {
     assigned.push(a);
   }
   const monthCount = (uid,e) => new Set(assigned.filter(a=>a.uid===uid && a.teamId===teamId && a.date.slice(0,7)===e.date.slice(0,7)).map(a=>a.eventId)).size;
+  const previousCount = (uid,e) => new Set(publishedAssignments.filter(a=>a.uid===uid && a.teamId===teamId && a.date.slice(0,7)<e.date.slice(0,7)).map(a=>a.date.slice(0,7)+'/'+a.eventId)).size;
   const sameEvent = (a,e) => a.teamId===teamId && a.eventId===e.id;
   const eligible = (v,e,s,relax) => {
     if (!v.active || !v.roles.includes(s.role) || !v.availableDates.includes(e.date)) return false;
@@ -60,7 +61,7 @@ function generateSchedule(input) {
         candidates = volunteers.filter(v=>eligible(v,e,s,true));
         relaxed = candidates.length > 0;
       }
-      candidates.sort((a,b)=>monthCount(a.uid,e)-monthCount(b.uid,e)||cmp(a.uid,b.uid));
+      candidates.sort((a,b)=>monthCount(a.uid,e)-monthCount(b.uid,e)||previousCount(a.uid,e)-previousCount(b.uid,e)||cmp(a.uid,b.uid));
       const v = candidates[0];
       const row = {eventId:e.id,slotId:s.id,role:s.role,group:s.group,uid:v?v.uid:null};
       output.push(row);
