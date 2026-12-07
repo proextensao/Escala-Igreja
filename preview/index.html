@@ -11,7 +11,7 @@
 <header><div class="label">SUPER APP IGREJA</div><h1 id="heading" tabindex="-1">Visão geral</h1><p class="muted">Ambiente de demonstração · sem login ou dados reais</p></header>
 <div class="notice"><strong>Homologação visual</strong><p>Dados fictícios. Nenhuma ação grava no Firebase, envia notificações ou altera a igreja em produção.</p></div>
 <section id="home" class="stack"><div class="grid"><article class="card"><h3>Ministérios</h3><div class="metric">9</div><p class="muted">Estrutura original</p></article><article class="card"><h3>Escalas demonstrativas</h3><div class="metric">2</div><p class="muted">Exemplos de cultos</p></article><article class="card"><h3>Repertório</h3><div class="metric" id="count">0</div><p class="muted">Músicas no rascunho local</p></article></div><article class="card"><h2>Próximo culto</h2><div class="row"><strong>Louvor Principal</strong><span class="pill">Domingo, 13 de dezembro de 2026</span></div><p>Chegada demonstrativa: 16h.</p><button data-view="music">Organizar repertório</button></article></section>
-<section id="schedule" class="stack" hidden><article class="card"><h2>Escalas de exemplo</h2><label class="field">Filtrar ministério<select id="filter"><option value="">Todos</option><option>Louvor Principal</option><option>Som</option></select></label></article><div class="grid" id="events"></div><p class="muted">O motor real e a publicação transacional serão conectados em uma etapa posterior.</p></section>
+<section id="schedule" class="stack" hidden><article class="card"><h2>Gerador inteligente · demonstração</h2><p>Teste o motor real com dados fictícios. Nenhuma escala será publicada.</p><div class="grid"><label class="field">Ministério<select id="demo-team"><option>Louvor Principal</option><option>Louvor Sábado</option><option>Som</option><option>Fotografia</option><option>Iluminação</option><option>Projeção</option><option>Produção</option><option>Rede Social</option><option>Transmissão</option></select></label><label class="field">Limite mensal por pessoa<select id="demo-limit"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label><label class="field">Descanso entre cultos<select id="demo-rest"><option value="0">Sem intervalo</option><option value="3">3 dias</option><option value="7" selected>7 dias</option></select></label><label class="field">Intervalo entre compromissos<select id="demo-buffer"><option value="0">Sem intervalo</option><option value="15">15 minutos</option><option value="30">30 minutos</option></select></label></div><p><label><input id="demo-relax" type="checkbox" style="width:auto;min-height:0"> Permitir flexibilização do descanso com aviso</label></p><button id="demo-generate" class="primary" type="button">Gerar escala de teste</button></article><article class="card"><h2>Rascunho gerado</h2><p id="demo-summary" role="status">Escolha as opções e gere uma escala.</p><div id="demo-output" class="stack"></div><div class="actions"><button id="demo-review" type="button" disabled>Revalidar rascunho</button></div><p id="demo-review-status" role="status" class="status"></p></article><details class="card"><summary>Dados fictícios utilizados</summary><div id="demo-fixture"></div></details></section>
 <section id="music" class="stack" hidden><article class="card"><div class="row"><h2>Repertório do próximo culto</h2><span class="pill">Domingo, 13 de dezembro de 2026</span></div><p>Biblioteca demonstrativa. Selecione músicas e organize o rascunho.</p><label class="field">Pesquisar título ou artista<input id="query" type="search" maxlength="120" placeholder="Digite o nome da música"></label><div class="actions" style="margin-top:10px"><button id="search" type="button">Pesquisar no YouTube</button><a href="https://www.cifraclub.com.br/search/" target="_blank" rel="noopener noreferrer">Consultar Cifra Club</a></div><div id="results" class="stack" style="margin-top:12px"></div></article><article class="card"><h2>Rascunho local</h2><div id="selected" class="stack"></div><button id="review" class="primary" type="button" style="margin-top:12px">Revisar repertório</button><p id="status" class="status" role="status"></p></article></section>
 <section id="teams" hidden><div id="teamList" class="grid"></div></section>
 <section id="aid" class="stack" hidden><article class="card"><h2>Rede Solidária · gratuita</h2><p>Pedidos confidenciais de assistência a famílias e doações de equipamentos entre igrejas.</p><p>Publicação moderada e proteção de identidade. Sem doação direta de medicamentos.</p><span class="pill">Implementação pendente</span></article></section>
@@ -19,6 +19,169 @@
 <footer>Prévia local · nenhum dado pessoal necessário · alterações somente na memória desta página</footer></main></div>
 <script>
 'use strict';const $=id=>document.getElementById(id);const names={home:'Visão geral',schedule:'Escalas',music:'Repertório',teams:'Ministérios',aid:'Rede Solidária',admin:'Administração'};const make=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};const button=(text,action,cls)=>{const b=make('button',text,cls);b.type='button';b.addEventListener('click',action);return b};document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.view;Object.keys(names).forEach(k=>{$(k).hidden=k!==v});document.querySelectorAll('nav button').forEach(n=>{if(n.dataset.view===v)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});$('heading').textContent=names[v];$('heading').focus()}));
-const teams=['Fotografia','Iluminação','Projeção','Produção','Rede Social','Som','Transmissão','Louvor Principal','Louvor Sábado'];teams.forEach(t=>{const c=make('article',undefined,'card');c.append(make('h3',t),make('p','Ministério original · demonstração','muted'));$('teamList').append(c)});const events=[['Louvor Principal','Domingo, 13 de dezembro de 2026','16h'],['Som','Terça-feira, 15 de dezembro de 2026','19h']];function showEvents(){const box=$('events');box.replaceChildren();events.filter(e=>!$('filter').value||e[0]===$('filter').value).forEach(e=>{const c=make('article',undefined,'card stack');c.append(make('h3',e[0]),make('span',e[1],'pill'),make('p','Chegada: '+e[2]),make('p','Escala ilustrativa · aguardando integração','muted'));box.append(c)})}$('filter').addEventListener('change',showEvents);showEvents();
+const teams=['Fotografia','Iluminação','Projeção','Produção','Rede Social','Som','Transmissão','Louvor Principal','Louvor Sábado'];teams.forEach(t=>{const c=make('article',undefined,'card');c.append(make('h3',t),make('p','Ministério original · demonstração','muted'));$('teamList').append(c)});
 const library=[{id:'a',title:'Lugar Secreto',artist:'Gabriela Rocha'},{id:'b',title:'A Casa É Sua',artist:'Casa Worship'},{id:'c',title:'Todavia Me Alegrarei',artist:'Samuel Messias'}];const draft=[];const fold=t=>t.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();function renderResults(){const q=fold($('query').value.trim()),box=$('results');box.replaceChildren();const hits=library.filter(s=>fold(s.title+' '+s.artist).includes(q));if(!hits.length)box.append(make('p','Nenhuma música encontrada na biblioteca demonstrativa.','muted'));hits.forEach(s=>{const b=button(s.title+' — '+s.artist,()=>{if(!draft.some(d=>d.id===s.id)){draft.push({...s,key:''});renderDraft()}});b.disabled=draft.some(d=>d.id===s.id);box.append(b)})}function renderDraft(){const box=$('selected');box.replaceChildren();$('count').textContent=draft.length;$('status').textContent='';if(!draft.length)box.append(make('p','Nenhuma música selecionada.','muted'));draft.forEach((s,i)=>{const c=make('div',undefined,'card song');c.append(make('strong',(i+1)+'. '+s.title+' — '+s.artist));const label=make('label','Tom do culto','field'),select=make('select');['','C','C#','Db','D','D#','Eb','E','F','F#','Gb','G','G#','Ab','A','A#','Bb','B','Cm','Dm','Em','Fm','Gm','Am','Bm','F#m','C#m'].forEach(k=>{const o=make('option',k||'A definir');o.value=k;select.append(o)});select.value=s.key;select.addEventListener('change',()=>{s.key=select.value;$('status').textContent=''});label.append(select);c.append(label);const actions=make('div',undefined,'actions');if(i>0)actions.append(button('Subir',()=>{[draft[i-1],draft[i]]=[draft[i],draft[i-1]];renderDraft()}));if(i<draft.length-1)actions.append(button('Descer',()=>{[draft[i+1],draft[i]]=[draft[i],draft[i+1]];renderDraft()}));actions.append(button('Remover',()=>{draft.splice(i,1);renderDraft()},'remove'));c.append(actions);const a=make('a','Pesquisar gravação no YouTube');a.href='https://www.youtube.com/results?search_query='+encodeURIComponent(s.title+' '+s.artist);a.target='_blank';a.rel='noopener noreferrer';c.append(a);box.append(c)});renderResults()}$('query').addEventListener('input',renderResults);$('search').addEventListener('click',()=>{const q=$('query').value.trim();if(q)window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(q),'_blank','noopener,noreferrer')});$('query').addEventListener('keydown',e=>{if(e.key==='Enter')$('search').click()});$('review').addEventListener('click',()=>{$('status').textContent=draft.length?'Rascunho com '+draft.length+' música(s). Revisão local concluída; nenhuma publicação ou notificação foi realizada.':'Adicione pelo menos uma música.'});renderDraft();
+
+(function(){
+const $d=id=>document.getElementById(id);
+const make=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+const engine=(function(){const module={exports:{}};
+'use strict';
+
+// Pure draft generator: inputs must be authorized, normalized and scoped by backend.
+// Greedy heuristic, not a global optimization solver. Publication must revalidate transactionally.
+function runSchedule(input, selections) {
+  const { organizationId, teamId, events, volunteers, publishedAssignments = [], minRestDays = 7, allowRestRelaxation = false, allowDualRole = false, minTransitionMinutes = 0 } = input || {};
+  const id = x => typeof x === 'string' && x.length > 0 && x === x.trim() && !x.includes('/');
+  const requireThat = (ok, reason) => { if (!ok) throw new TypeError(reason); };
+  const date = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && Number.isFinite(Date.parse(x+'T00:00:00Z')) && new Date(x+'T00:00:00Z').toISOString().slice(0,10) === x;
+  const instant = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:Z|[+-]\d{2}:\d{2})$/.test(x) && date(x.slice(0,10)) && Number.isFinite(Date.parse(x));
+  const interval = x => x && date(x.date) && instant(x.start) && instant(x.end) && x.start.slice(0,10) === x.date && Date.parse(x.start) < Date.parse(x.end);
+  const overlap = (a,b) => Date.parse(a.start) < Date.parse(b.end) + minTransitionMinutes * 60000 && Date.parse(b.start) < Date.parse(a.end) + minTransitionMinutes * 60000;
+  const days = (a,b) => Math.abs(Date.parse(a+'T00:00:00Z') - Date.parse(b+'T00:00:00Z')) / 86400000;
+  const cmp = (a,b) => a < b ? -1 : a > b ? 1 : 0;
+  requireThat(id(organizationId) && id(teamId) && Array.isArray(events) && Array.isArray(volunteers) && Array.isArray(publishedAssignments), 'Invalid schedule scope');
+  requireThat(Number.isInteger(minRestDays) && minRestDays >= 0 && typeof allowRestRelaxation === 'boolean' && typeof allowDualRole === 'boolean' && Number.isInteger(minTransitionMinutes) && minTransitionMinutes >= 0 && minTransitionMinutes <= 1440,'Invalid scheduling policy');
+  const eventIds = new Set(), people = new Set(), assigned = [], output = [], warnings = [];
+  for (const e of events) {
+    requireThat(interval(e) && id(e.id) && !eventIds.has(e.id) && e.organizationId === organizationId && e.teamId === teamId && Array.isArray(e.slots) && e.slots.length > 0,'Invalid or duplicated event');
+    eventIds.add(e.id);
+    const slots = new Set();
+    for (const s of e.slots) {
+      requireThat(s && id(s.id) && id(s.role) && ['general','voice','instrument'].includes(s.group) && !slots.has(s.id),'Invalid or duplicated slot');
+      slots.add(s.id);
+    }
+  }
+  requireThat(new Set(events.map(e=>e.date.slice(0,7))).size <= 1,'Generate one month at a time');
+  for (const v of volunteers) {
+    requireThat(v && id(v.uid) && !people.has(v.uid) && v.organizationId === organizationId && v.teamId === teamId &&
+      Array.isArray(v.roles) && v.roles.every(id) && Array.isArray(v.availableDates) && v.availableDates.every(date) &&
+      Number.isInteger(v.monthlyLimit) && v.monthlyLimit >= 0 && typeof v.active === 'boolean','Invalid or duplicated volunteer');
+    people.add(v.uid);
+  }
+  for (const a of publishedAssignments) {
+    requireThat(interval(a) && id(a.uid) && id(a.eventId) && id(a.teamId) && a.organizationId === organizationId && a.status === 'published','Only current published assignments in this organization are accepted');
+    requireThat(!(a.teamId === teamId && eventIds.has(a.eventId)),'Remove superseded assignments for events being regenerated');
+    assigned.push(a);
+  }
+  const selected = new Map();
+  if (selections !== undefined) {
+    requireThat(Array.isArray(selections), 'Invalid draft assignments');
+    for (const row of selections) {
+      requireThat(row && id(row.eventId) && id(row.slotId) && (row.uid === null || id(row.uid)), 'Invalid draft assignment');
+      const e = events.find(e => e.id === row.eventId);
+      requireThat(e && e.slots.some(s => s.id === row.slotId), 'Unknown draft slot');
+      const key = JSON.stringify([row.eventId,row.slotId]);
+      requireThat(!selected.has(key), 'Duplicate draft slot');
+      selected.set(key,row.uid);
+    }
+    requireThat(selected.size === events.reduce((n,e)=>n+e.slots.length,0), 'Incomplete draft');
+  }
+  const monthCount = (uid,e) => new Set(assigned.filter(a=>a.uid===uid && a.teamId===teamId && a.date.slice(0,7)===e.date.slice(0,7)).map(a=>a.eventId)).size;
+  const previousCount = (uid,e) => new Set(publishedAssignments.filter(a=>a.uid===uid && a.teamId===teamId && a.date.slice(0,7)<e.date.slice(0,7)).map(a=>a.date.slice(0,7)+'/'+a.eventId)).size;
+  const sameEvent = (a,e) => a.teamId===teamId && a.eventId===e.id;
+  const eligible = (v,e,s,relax) => {
+    if (!v.active || !v.roles.includes(s.role) || !v.availableDates.includes(e.date)) return false;
+    const own = assigned.filter(a=>a.uid===v.uid);
+    const current = own.filter(a=>sameEvent(a,e));
+    if (current.length) {
+      if (!allowDualRole || s.group==='general' || current.some(a=>a.group==='general' || a.group===s.group)) return false;
+    } else if (monthCount(v.uid,e) >= v.monthlyLimit) return false;
+    if (own.some(a=>!sameEvent(a,e) && overlap(a,e))) return false;
+    if (!relax && own.some(a=>a.teamId===teamId && !sameEvent(a,e) && days(a.date,e.date)<minRestDays)) return false;
+    return true;
+  };
+  for (const e of [...events].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)||cmp(a.id,b.id))) {
+    const pending = [...e.slots];
+    while (pending.length) {
+      const pool = s => volunteers.filter(v=>eligible(v,e,s,false));
+      pending.sort((a,b)=>pool(a).length-pool(b).length||cmp(a.id,b.id));
+      const s = pending.shift();
+      let candidates = pool(s), relaxed = false;
+      if (!candidates.length && allowRestRelaxation) {
+        candidates = volunteers.filter(v=>eligible(v,e,s,true));
+        relaxed = candidates.length > 0;
+      }
+      candidates.sort((a,b)=>monthCount(a.uid,e)-monthCount(b.uid,e)||previousCount(a.uid,e)-previousCount(b.uid,e)||cmp(a.uid,b.uid));
+      let v = candidates[0];
+      if (selections !== undefined) {
+        const uid = selected.get(JSON.stringify([e.id,s.id]));
+        v = uid === null ? undefined : volunteers.find(v=>v.uid===uid);
+        relaxed = false;
+        if (uid !== null) {
+          requireThat(v, 'Unknown draft volunteer');
+          if (!eligible(v,e,s,false)) {
+            requireThat(allowRestRelaxation && eligible(v,e,s,true), 'Ineligible draft volunteer');
+            relaxed = true;
+          }
+        }
+      }
+      const row = {eventId:e.id,slotId:s.id,role:s.role,group:s.group,uid:v?v.uid:null};
+      output.push(row);
+      if (!v) warnings.push({eventId:e.id,slotId:s.id,code:'UNFILLED'});
+      else {
+        if (relaxed) warnings.push({eventId:e.id,slotId:s.id,code:'REST_RELAXED'});
+        assigned.push({uid:v.uid,organizationId,teamId,eventId:e.id,date:e.date,start:e.start,end:e.end,group:s.group});
+      }
+    }
+  }
+  return { status:'draft', assignments:output, warnings };
+}
+
+function generateSchedule(input) { return runSchedule(input); }
+function validateSchedule(input, selections) {
+  if (!Array.isArray(selections)) throw new TypeError('Draft assignments required');
+  return runSchedule(input, selections);
+}
+
+module.exports = { generateSchedule, validateSchedule };
+
+return module.exports;})();
+const org='demo-church';
+const labels={Bateria:'Bateria',Baixo:'Baixo',Guitarra:'Guitarra',Violao:'Violão',Teclado:'Teclado',Ministro:'Ministro',Vocal:'Vocal',Geral:'Voluntário'};
+const formatDate=d=>d.split('-').reverse().join('/');
+const fixtures=(team,limit,rest,buffer,relax)=>{
+ const worship=team.startsWith('Louvor'),saturday=team==='Louvor Sábado';
+ const dates=Array.from({length:31},(_,i)=>'2026-12-'+String(i+1).padStart(2,'0')).filter(d=>{const w=new Date(d+'T00:00:00Z').getUTCDay();return worship?(saturday?w===6:w===0||w===2):w===0||w===2||w===6});
+ const roles=worship?['Bateria','Baixo','Guitarra','Violao','Teclado','Ministro','Vocal']:['Geral'];
+ const slots=worship?[...roles.filter(r=>r!=='Vocal').map(role=>({id:role,role,group:role==='Ministro'?'voice':'instrument'})),...Array.from({length:3},(_,i)=>({id:'vocal-'+(i+1),role:'Vocal',group:'voice'}))]:[1,2].map(i=>({id:'vaga-'+i,role:'Geral',group:'general'}));
+ const events=dates.map((date,i)=>{const w=new Date(date+'T00:00:00Z').getUTCDay();const time=worship?(w===0?'16:00:00':w===2?'18:30:00':'18:00:00'):(w===0?'16:40:00':w===2?'19:00:00':'17:00:00');return{id:'e'+i,organizationId:org,teamId:team,date,start:date+'T'+time+'-03:00',end:date+'T22:00:00-03:00',slots}});
+ const volunteers=Array.from({length:worship?18:9},(_,i)=>({uid:'v'+String(i+1).padStart(2,'0'),organizationId:org,teamId:team,active:true,monthlyLimit:limit,roles:worship?[...new Set([roles[i%roles.length],...(i%3===0?['Vocal']:[])])]:['Geral'],availableDates:dates.filter((_,j)=>(j+i)%5!==0)}));
+ const first=events[0];
+ const publishedAssignments=first?[{uid:'v02',organizationId:org,teamId:'outro-ministerio',eventId:'official-demo',date:first.date,start:first.date+'T16:00:00-03:00',end:first.date+'T22:00:00-03:00',status:'published'}]:[];
+ return {organizationId:org,teamId:team,events,volunteers,publishedAssignments,minRestDays:rest,allowRestRelaxation:relax,allowDualRole:worship,minTransitionMinutes:buffer};
+};
+let input=null,rows=[];
+function invalidate(){input=null;rows=[];$d('demo-output').replaceChildren();$d('demo-summary').textContent='Configuração alterada. Gere um novo rascunho.';$d('demo-review').disabled=true;$d('demo-review-status').textContent='';$d('demo-fixture').replaceChildren()}
+['demo-team','demo-limit','demo-rest','demo-buffer','demo-relax'].forEach(id=>$d(id).addEventListener('change',invalidate));
+function render(result){
+ const box=$d('demo-output');box.replaceChildren();
+ const filled=rows.filter(r=>r.uid!==null).length;
+ $d('demo-summary').textContent=filled+' de '+rows.length+' vagas preenchidas. '+result.warnings.filter(w=>w.code==='UNFILLED').length+' vagas pendentes; '+result.warnings.filter(w=>w.code==='REST_RELAXED').length+' alertas de descanso.';
+ for(const event of input.events){
+  const card=make('div',undefined,'card stack');
+  card.append(make('h3',formatDate(event.date)),make('p','Chegada: '+event.start.slice(11,16)+' · encerramento fictício: 22h','muted'));
+  for(const s of event.slots){
+   const row=rows.find(r=>r.eventId===event.id&&r.slotId===s.id);
+   const label=make('label',labels[s.role]+(s.role==='Vocal'?' '+s.id.split('-')[1]:s.role==='Geral'?' '+s.id.split('-')[1]:''),'field');
+   const select=make('select');const empty=make('option','A definir');empty.value='';select.append(empty);
+   for(const v of input.volunteers.filter(v=>v.roles.includes(s.role))){const o=make('option','Voluntário '+v.uid.slice(1)+(v.availableDates.includes(event.date)?'':' (indisponível)'));o.value=v.uid;select.append(o)}
+   select.value=row.uid||'';
+   select.addEventListener('change',()=>{row.uid=select.value||null;$d('demo-review-status').textContent='Rascunho alterado. Revalide antes de prosseguir.';$d('demo-summary').textContent='Aguardando revalidação das alterações.'});
+   label.append(select);card.append(label);
+  }
+  const warnings=result.warnings.filter(w=>w.eventId===event.id);
+  if(warnings.length)card.append(make('p',warnings.map(w=>w.slotId+': '+(w.code==='UNFILLED'?'vaga pendente':'descanso flexibilizado')).join(' · '),'muted'));
+  box.append(card);
+ }
+}
+$d('demo-generate').addEventListener('click',()=>{
+ input=fixtures($d('demo-team').value,Number($d('demo-limit').value),Number($d('demo-rest').value),Number($d('demo-buffer').value),$d('demo-relax').checked);
+ const result=engine.generateSchedule(input);rows=result.assignments.map(r=>({...r}));render(result);$d('demo-review').disabled=false;$d('demo-review-status').textContent='';
+ const details=$d('demo-fixture');details.replaceChildren(make('p','Competência de teste: dezembro/2026. Horários finais, nomes, disponibilidades e compromissos são fictícios.'));const list=make('ul');
+ input.volunteers.forEach(v=>list.append(make('li','Voluntário '+v.uid.slice(1)+' · '+v.roles.map(r=>labels[r]).join(', ')+' · disponível: '+v.availableDates.map(formatDate).join(', '))));details.append(list,make('p','Voluntário 02 possui compromisso conflitante no primeiro culto demonstrativo.'));
+});
+$d('demo-review').addEventListener('click',()=>{if(!input)return;try{const result=engine.validateSchedule(input,rows);render(result);$d('demo-review-status').textContent='Rascunho válido segundo as regras testadas. '+(result.warnings.length?'Há pendências ou alertas a revisar. ':'')+'Nenhuma escala foi publicada.';}catch{$d('demo-review-status').textContent='Rascunho inválido: revise disponibilidade, qualificação, limite mensal, descanso ou conflito de horários. Nenhuma publicação realizada.';}});
+})();
+
 </script></body></html>
