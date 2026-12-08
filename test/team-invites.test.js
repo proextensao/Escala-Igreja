@@ -45,3 +45,26 @@ test('volunteer cannot issue invites, team leader cannot issue leader invitation
  await assert.rejects(()=>f.service.issue('v',{...req,role:'leader',targetUid:'other',maxUses:1}),/FORBIDDEN/);
  await f.service.issue('v',req);
 });
+
+test('authorized revocation prevents unused invite redemption',async()=>{
+ const f=fixture();await f.service.issue('admin',req);
+ assert.equal((await f.service.revoke('admin',code)).status,'revoked');
+ await assert.rejects(()=>f.service.redeem('v',code),/INVITE_UNAVAILABLE/);
+});
+test('approval is explicit, transactional and never grants administrator privileges',async()=>{
+ const f=fixture({approval:true});await f.service.issue('admin',req);await f.service.redeem('v',code);
+ const decision={organizationId:'o',teamId:'t',targetUid:'v',approved:true};
+ await assert.rejects(()=>f.service.decideJoin('v',decision),/FORBIDDEN/);
+ assert.equal((await f.service.decideJoin('admin',decision)).status,'approved');
+ assert.equal(f.records.get(root+'/members/v').role,'member');
+ assert.equal(f.records.get(team+'/members/v').role,'volunteer');
+ await assert.rejects(()=>f.service.decideJoin('admin',decision),/REQUEST_UNAVAILABLE/);
+});
+test('rejected join creates no membership and revoked target cannot be approved',async()=>{
+ const f=fixture({approval:true});await f.service.issue('admin',req);await f.service.redeem('v',code);
+ const decision={organizationId:'o',teamId:'t',targetUid:'v',approved:true};
+ f.records.set(root+'/members/v',{uid:'v',organizationId:'o',role:'member',status:'revoked'});
+ await assert.rejects(()=>f.service.decideJoin('admin',decision),/FORBIDDEN/);
+ assert.equal((await f.service.decideJoin('admin',{...decision,approved:false})).status,'rejected');
+ assert.equal(f.records.has(team+'/members/v'),false);
+});
