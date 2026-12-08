@@ -88,6 +88,40 @@ function makeTeamInvites({db,newSecret,hashSecret,reserveAttempt,now=()=>Date.no
       return {...identity,status:approval?'pending':'active'};
     });
   }
-  return {issue,redeem};
+  async function revoke(uid,code){
+    check(id(uid)&&secret(code),'INVITE_UNAVAILABLE');
+    const key=hashSecret(code);check(digest(key),'INVITE_UNAVAILABLE');
+    return db.runTransaction(async tx=>{
+      const path='teamInvites/'+key,invite=await read(tx,path);
+      check(invite&&['leader','volunteer'].includes(invite.role),'INVITE_UNAVAILABLE');
+      const s=await state(tx,invite.organizationId,invite.teamId);
+      check(await canIssue(tx,s,uid,invite.role),'FORBIDDEN');
+      if(invite.status==='active')tx.update(ref(path),{status:'revoked',revokedAtMs:now(),revokedBy:uid});
+      return {status:invite.status==='active'?'revoked':invite.status};
+    });
+  }
+  async function decideJoin(uid,request){
+    check(id(uid)&&request&&id(request.organizationId)&&id(request.teamId)&&id(request.targetUid)&&
+      typeof request.approved==='boolean','INVALID_SCOPE');
+    return db.runTransaction(async tx=>{
+      const s=await state(tx,request.organizationId,request.teamId);
+      check(await canIssue(tx,s,uid,'volunteer'),'FORBIDDEN');
+      const {root}=s, target=request.targetUid;
+      const pendingPath=root+'/teams/'+request.teamId+'/joinRequests/'+target;
+      const memberPath=root+'/members/'+target,teamPath=root+'/teams/'+request.teamId+'/members/'+target;
+      const pending=await read(tx,pendingPath),member=await read(tx,memberPath),teamMember=await read(tx,teamPath);
+      check(pending&&pending.uid===target&&pending.organizationId===request.organizationId&&pending.teamId===request.teamId&&pending.status==='pending','REQUEST_UNAVAILABLE');
+      if(request.approved){
+        check(!member||isActiveMember(target,request.organizationId,member),'FORBIDDEN');
+        check(!teamMember,'ALREADY_MEMBER');
+        if(!member)tx.create(ref(memberPath),{uid:target,organizationId:request.organizationId,role:'member',status:'active',permissions:[]});
+        tx.create(ref(teamPath),{uid:target,organizationId:request.organizationId,teamId:request.teamId,role:'volunteer',status:'active'});
+      }
+      const status=request.approved?'approved':'rejected';
+      tx.update(ref(pendingPath),{status,decidedBy:uid,decidedAtMs:now()});
+      return {status};
+    });
+  }
+  return {issue,redeem,revoke,decideJoin};
 }
 module.exports={makeTeamInvites};
