@@ -7,7 +7,7 @@ service cloud.firestore {
     function activeMember(org) {
       return signedIn() && membership(org).uid == request.auth.uid &&
         membership(org).organizationId == org && membership(org).status == 'active' &&
-        membership(org).role in ['admin', 'member'] && organization(org).active == true;
+        membership(org).role in ['admin', 'member'] && organization(org).active == true && platformActive();
     }
     function admin(org) { return activeMember(org) && membership(org).role == 'admin'; }
     function platformActive() { return get(/databases/$(database)/documents/platform/control).data.active == true; }
@@ -34,7 +34,7 @@ service cloud.firestore {
       }
       match /teams/{team} {
         allow get, list: if activeMember(org);
-        allow create: if admin(org) && platformActive() &&
+        allow create: if admin(org) &&
           organization(org).enabledModules.hasAny(['ministries']) &&
           (org == 'nacao-santa' || organization(org).entitlements.hasAny(['ministries'])) &&
           request.resource.data.keys().hasAll(['id','organizationId','name','active','createdBy','createdAt','allowUnfilledPublication']) &&
