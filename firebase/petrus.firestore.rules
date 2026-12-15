@@ -1,0 +1,65 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function organization(org) { return get(/databases/$(database)/documents/organizations/$(org)).data; }
+    function membership(org) { return get(/databases/$(database)/documents/organizations/$(org)/members/$(request.auth.uid)).data; }
+    function activeMember(org) {
+      return signedIn() && membership(org).uid == request.auth.uid &&
+        membership(org).organizationId == org && membership(org).status == 'active' &&
+        membership(org).role in ['admin', 'member'] && organization(org).active == true;
+    }
+    function admin(org) { return activeMember(org) && membership(org).role == 'admin'; }
+    function platformActive() { return get(/databases/$(database)/documents/platform/control).data.active == true; }
+    function teamMember(org, team) {
+      let m = get(/databases/$(database)/documents/organizations/$(org)/teams/$(team)/members/$(request.auth.uid)).data;
+      return m.uid == request.auth.uid && m.organizationId == org && m.teamId == team &&
+        m.status == 'active' && m.role in ['leader', 'volunteer'];
+    }
+    function scheduleRead(org, team) {
+      return activeMember(org) && (admin(org) || teamMember(org, team)) &&
+        get(/databases/$(database)/documents/organizations/$(org)/teams/$(team)).data.active == true;
+    }
+    match /users/{uid}/organizations/{org} {
+      allow get, list: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /organizations/{org} {
+      allow get: if activeMember(org);
+      allow list, write: if false;
+      match /members/{uid} {
+        allow get: if signedIn() && request.auth.uid == uid && activeMember(org);
+        allow list: if false;
+        allow write: if false;
+      }
+      match /teams/{team} {
+        allow get, list: if activeMember(org);
+        allow create: if admin(org) && platformActive() &&
+          organization(org).enabledModules.hasAny(['ministries']) &&
+          (org == 'nacao-santa' || organization(org).entitlements.hasAny(['ministries'])) &&
+          request.resource.data.keys().hasAll(['id','organizationId','name','active','createdBy','createdAt','allowUnfilledPublication']) &&
+          request.resource.data.keys().hasOnly(['id','organizationId','name','active','createdBy','createdAt','allowUnfilledPublication']) &&
+          request.resource.data.id == team && request.resource.data.organizationId == org &&
+          request.resource.data.name is string && request.resource.data.name.size() >= 2 &&
+          request.resource.data.name.size() <= 70 && request.resource.data.active == true &&
+          request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time &&
+          request.resource.data.allowUnfilledPublication == false;
+        allow update, delete: if false;
+        match /members/{uid} {
+          allow get: if activeMember(org) && (request.auth.uid == uid || admin(org));
+          allow list, write: if false;
+        }
+        match /scheduleMonths/{month} {
+          allow get: if scheduleRead(org, team);
+          allow list, write: if false;
+          match /versions/{version} {
+            allow get: if scheduleRead(org, team) &&
+              (admin(org) || get(/databases/$(database)/documents/organizations/$(org)/teams/$(team)/scheduleMonths/$(month)).data.currentVersionId == version);
+            allow list, write: if false;
+          }
+        }
+      }
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
