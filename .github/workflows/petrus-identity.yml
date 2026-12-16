@@ -6,6 +6,7 @@ on:
       - 'petrus-preview/**'
       - 'src/services/identity-runtime*'
       - 'src/services/team-invites*'
+      - 'test/team-invites.test.js'
       - 'firebase/**'
       - 'functions/api/identity/**'
       - 'petrus-server.cjs'
