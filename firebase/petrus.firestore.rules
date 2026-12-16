@@ -34,17 +34,8 @@ service cloud.firestore {
       }
       match /teams/{team} {
         allow get, list: if activeMember(org);
-        allow create: if admin(org) &&
-          organization(org).enabledModules.hasAny(['ministries']) &&
-          (org == 'nacao-santa' || organization(org).entitlements.hasAny(['ministries'])) &&
-          request.resource.data.keys().hasAll(['id','organizationId','name','active','createdBy','createdAt','allowUnfilledPublication']) &&
-          request.resource.data.keys().hasOnly(['id','organizationId','name','active','createdBy','createdAt','allowUnfilledPublication']) &&
-          request.resource.data.id == team && request.resource.data.organizationId == org &&
-          request.resource.data.name is string && request.resource.data.name.size() >= 2 &&
-          request.resource.data.name.size() <= 70 && request.resource.data.active == true &&
-          request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time &&
-          request.resource.data.allowUnfilledPublication == false;
-        allow update, delete: if false;
+        // All creation and membership changes go through verified server transactions.
+        allow create, update, delete: if false;
         match /members/{uid} {
           allow get: if activeMember(org) && (request.auth.uid == uid || admin(org));
           allow list, write: if false;
