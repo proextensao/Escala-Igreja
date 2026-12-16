@@ -1,4 +1,11 @@
 'use strict';
+// The standard node --test runner can discover this file. Keep the emulator
+// suite opt-in and do not load optional dependencies outside an emulator run.
+const emulatorHost=process.env.FIRESTORE_EMULATOR_HOST;
+if(!emulatorHost){
+ require('node:test').test('Firestore emulator authorization suite',{skip:'Run via firebase emulators:exec'},()=>{});
+}else{
+ if(!/^(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(emulatorHost))throw new Error('Refusing a non-local Firestore emulator');
 const {test,before,after,beforeEach}=require('node:test');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
@@ -38,3 +45,5 @@ test('reject forged org, creator, additional fields, and client role elevation',
 test('organization directory isolated and protected ledger not exposed',async()=>{await assertSucceeds(getDocs(collection(user('admin'),'organizations/nacao-santa/teams')));await assertFails(getDocs(collection(user('otherAdmin'),'organizations/nacao-santa/teams')));await assertFails(getDoc(doc(user('admin'),'organizations/nacao-santa/internal/scheduleLedger')))});
 test('schedule current version for team member, not historic or cross organization; client cannot publish',async()=>{const p='organizations/nacao-santa/teams/music/scheduleMonths/2027-01';await assertSucceeds(getDoc(doc(user('vol'),p)));await assertSucceeds(getDoc(doc(user('vol'),p+'/versions/v2')));await assertFails(getDoc(doc(user('vol'),p+'/versions/v1')));await assertFails(getDoc(doc(user('otherAdmin'),p)));await assertFails(setDoc(doc(user('admin'),p),{currentVersionId:'v3'},{merge:true}))});
 test('platform suspended denies access and write',async()=>{await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'platform/control'),{active:false}));await assertFails(getDoc(doc(user('admin'),'organizations/nacao-santa')));await assertFails(setDoc(doc(user('admin'),teamPath),team()))});
+
+}
