@@ -25,7 +25,7 @@ function createHttpApp({handle,identity,origin=ORIGIN}={}){
   try{const result=await handle({operation,authorization:req.get('Authorization'),body:req.body});res.status(result.status).set(result.headers).json(result.body)}
   catch{return res.status(500).json({error:'INTERNAL_ERROR'})}
  });
- if(typeof identity==='function')for(const operation of ['session','requestChurch','ownerQueue','decideChurch','changeMember','manageQueue','issue','redeem','revoke','decideJoin'])app.post('/api/identity/'+operation,async(req,res)=>{
+ if(typeof identity==='function')for(const operation of ['memberDirectory','changeTeamMember','session','requestChurch','ownerQueue','decideChurch','changeMember','manageQueue','issue','redeem','revoke','decideJoin'])app.post('/api/identity/'+operation,async(req,res)=>{
   try{const result=await identity({operation,authorization:req.get('Authorization'),body:req.body});res.status(result.status).set(result.headers).json(result.body)}catch{return res.status(500).json({error:'INTERNAL_ERROR'})}
  });
  app.use((req,res)=>res.status(404).json({error:'NOT_FOUND'}));
