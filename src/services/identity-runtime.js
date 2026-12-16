@@ -11,7 +11,7 @@ function makeIdentity({auth,db,now=Date.now,newId=randomUUID,newSecret=()=>rando
  check(auth&&db,'INVALID_BACKEND');
  const ref=p=>db.doc(p),read=async(tx,p)=>{const x=await tx.get(ref(p));return x.exists?x.data():null};
  const get=async p=>{const x=await ref(p).get();return x.exists?x.data():null};
- const list=async p=>(await db.collection(p).limit(201).get()).docs;
+ const list=async p=>(await db.collection(p).get()).docs;
  const hash=s=>createHash('sha256').update(s).digest('hex');
  async function reserve(uid,op){
   const p='platform/control/identityRateLimits/'+hash(uid+'\0'+op),window=Math.floor(now()/60000);
@@ -26,18 +26,18 @@ function makeIdentity({auth,db,now=Date.now,newId=randomUUID,newSecret=()=>rando
   check(id(t.uid)&&t.email_verified===true&&t.firebase?.sign_in_provider==='google.com','UNAUTHENTICATED');return t.uid;
  }
  async function active(tx){const p=await read(tx,'platform/control');check(p?.active===true,'MAINTENANCE')}
- async function owner(tx,uid){await active(tx);const x=await read(tx,'platform/owners/'+uid);check(x?.uid===uid&&x.active===true,'FORBIDDEN')}
+ async function owner(tx,uid){await active(tx);const x=await read(tx,'platform/control/owners/'+uid);check(x?.uid===uid&&x.active===true,'FORBIDDEN')}
  async function orgAdmin(tx,uid,org){check(id(org),'INVALID_SCOPE');await active(tx);const root='organizations/'+org;const [o,m]=await Promise.all([read(tx,root),read(tx,root+'/members/'+uid)]);check(o?.id===org&&o.active===true&&isActiveMember(uid,org,m)&&m.role==='admin','FORBIDDEN');return root}
  async function targetGoogle(uid){check(id(uid),'INVALID_TARGET');let u;try{u=await auth.getUser(uid)}catch{throw new Error('INVALID_TARGET')}check(u.uid===uid&&!u.disabled&&u.emailVerified&&u.providerData.some(x=>x.providerId==='google.com'),'INVALID_TARGET');return u}
  async function session(uid){
   const control=await get('platform/control');check(control?.active===true,'MAINTENANCE');
-  const o=await get('platform/owners/'+uid),ownerAccess=o?.uid===uid&&o.active===true;
-  const directory=await list('users/'+uid+'/organizations');check(directory.length<=200,'CATALOG_LIMIT');
+  const o=await get('platform/control/owners/'+uid),ownerAccess=o?.uid===uid&&o.active===true;
+  const directory=await list('users/'+uid+'/organizations');
   const organizations=[];
   for(const entry of directory){const orgId=entry.id;if(!id(orgId)||entry.data().organizationId!==orgId)continue;
    const root='organizations/'+orgId;const [org,m]=await Promise.all([get(root),get(root+'/members/'+uid)]);
    if(org?.id!==orgId||org.active!==true||!isActiveMember(uid,orgId,m))continue;
-   const rows=await list(root+'/teams');check(rows.length<=200,'CATALOG_LIMIT');
+   const rows=await list(root+'/teams');
    const teams=[];
    for(const row of rows){const t=row.data();if(!id(row.id)||t.id!==row.id||t.organizationId!==orgId||t.active!==true)continue;
     const membership=await get(root+'/teams/'+row.id+'/members/'+uid);
@@ -47,7 +47,7 @@ function makeIdentity({auth,db,now=Date.now,newId=randomUUID,newSecret=()=>rando
    organizations.push({id:orgId,name:String(org.name||orgId),role:m.role,permissions:(Array.isArray(m.permissions)?m.permissions:[]).filter(x=>permissions.includes(x)),teams});
   }
   const request=await get('organizationRequests/'+uid);
-  const requests=await list('users/'+uid+'/accessRequests');check(requests.length<=200,'CATALOG_LIMIT');
+  const requests=await list('users/'+uid+'/accessRequests');
   return {uid,owner:ownerAccess,organizations,request:request?{name:request.name,status:request.status}:null,joins:requests.map(x=>x.data()).filter(x=>x.uid===uid).map(({organizationId,teamId,status})=>({organizationId,teamId,status}))};
  }
  async function requestChurch(uid,b){
