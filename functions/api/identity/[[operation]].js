@@ -3,7 +3,7 @@ export async function onRequest({request,env,params}){
  const headers={'Content-Type':'application/json','Cache-Control':'no-store'};
  const fail=(status,error)=>new Response(JSON.stringify({error}),{status,headers});
  if(request.method!=='POST')return fail(405,'METHOD_NOT_ALLOWED');
- const allowed=new Set(['session','requestChurch','ownerQueue','decideChurch','changeMember','manageQueue','issue','redeem','revoke','decideJoin']);
+ const allowed=new Set(['memberDirectory','changeTeamMember','session','requestChurch','ownerQueue','decideChurch','changeMember','manageQueue','issue','redeem','revoke','decideJoin']);
  const op=Array.isArray(params.operation)?params.operation.join('/'):params.operation;
  if(!allowed.has(op))return fail(404,'NOT_FOUND');
  if(request.headers.get('Origin')!==new URL(request.url).origin)return fail(403,'ORIGIN_FORBIDDEN');
