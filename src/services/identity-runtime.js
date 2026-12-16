@@ -52,10 +52,10 @@ function makeIdentity({auth,db,now=Date.now,newId=randomUUID,newSecret=()=>rando
  }
  async function requestChurch(uid,b){
   check(validText(b.name,2,100)&&validText(b.city,2,100)&&/^[A-Z]{2}$/.test(b.uf),'INVALID_FIELDS');
-  return db.runTransaction(async tx=>{await active(tx);const p='organizationRequests/'+uid;const old=await read(tx,p);check(!old||old.status==='rejected','REQUEST_EXISTS');
+  return db.runTransaction(async tx=>{await active(tx);const p='organizationRequests/'+uid;const old=await read(tx,p);check(!old||['rejected','approved'].includes(old.status),'REQUEST_EXISTS');
    tx.set(ref(p),{uid,name:b.name.trim(),city:b.city.trim(),uf:b.uf,status:'pending',requestedAtMs:now()});return {status:'pending'}});
  }
- async function ownerQueue(uid){await db.runTransaction(tx=>owner(tx,uid));const rows=(await db.collection('organizationRequests').where('status','==','pending').limit(100).get()).docs;
+ async function ownerQueue(uid){const rows=await db.runTransaction(async tx=>{await owner(tx,uid);return (await tx.get(db.collection('organizationRequests').where('status','==','pending').limit(100))).docs});
   return {requests:rows.map(x=>x.data()).filter(x=>id(x.uid)&&x.status==='pending').map(({uid,name,city,uf})=>({uid,name,city,uf}))};}
  async function decideChurch(uid,b){
   check(id(b.targetUid)&&typeof b.approved==='boolean','INVALID_FIELDS');
@@ -71,6 +71,7 @@ function makeIdentity({auth,db,now=Date.now,newId=randomUUID,newSecret=()=>rando
    tx.create(ref(directory),{organizationId:orgId});
    tx.create(ref(root+'/internal/teamCatalog'),{nameIndexReady:true});
    tx.create(ref(root+'/internal/scheduleLedger'),{organizationId:orgId,ready:true,revision:newId(),assignments:[]});
+   tx.create(ref(root+'/accessAudit/'+newId()),{actorUid:uid,targetUid:b.targetUid,action:'activateChurch',atMs:now()});
    tx.update(ref(p),{status:'approved',organizationId:orgId,decidedAtMs:now(),decidedBy:uid});return {status:'approved',organizationId:orgId};
   });
  }
@@ -89,7 +90,26 @@ function makeIdentity({auth,db,now=Date.now,newId=randomUUID,newSecret=()=>rando
   const root='organizations/'+b.organizationId;await db.runTransaction(async tx=>{await active(tx);const [o,m,t,tm]=await Promise.all([read(tx,root),read(tx,root+'/members/'+uid),read(tx,root+'/teams/'+b.teamId),read(tx,root+'/teams/'+b.teamId+'/members/'+uid)]);check(o?.active===true&&t?.active===true&&t.id===b.teamId&&t.organizationId===b.organizationId&&canManageTeam({uid,organizationId:b.organizationId,teamId:b.teamId,member:m,teamMembership:tm}),'FORBIDDEN')});
   const rows=(await db.collection(root+'/teams/'+b.teamId+'/joinRequests').where('status','==','pending').limit(100).get()).docs;return {requests:rows.map(x=>x.data()).filter(x=>id(x.uid)).map(({uid,status})=>({uid,status}))};
  }
- const ops={session:uid=>session(uid),requestChurch,ownerQueue:uid=>ownerQueue(uid),decideChurch,changeMember,manageQueue,
+ async function memberDirectory(uid,b){
+  const rows=await db.runTransaction(async tx=>{const root=await orgAdmin(tx,uid,b.organizationId);return (await tx.get(db.collection(root+'/members'))).docs});
+  const members=rows.map(x=>x.data()).filter(x=>id(x.uid)&&x.organizationId===b.organizationId).map(({uid,role,status,permissions:p})=>({uid,role,status,permissions:Array.isArray(p)?p.filter(x=>permissions.includes(x)):[]}));
+  return {members};
+ }
+ async function changeTeamMember(uid,b){
+  check(id(b.organizationId)&&id(b.teamId)&&id(b.targetUid)&&b.targetUid!==uid&&['promote','demote','revoke'].includes(b.action),'INVALID_FIELDS');
+  return db.runTransaction(async tx=>{
+   await active(tx);const root='organizations/'+b.organizationId,teamRoot=root+'/teams/'+b.teamId,p=teamRoot+'/members/'+b.targetUid;
+   const [org,team,actor,actorTeam,target,targetTeam]=await Promise.all([read(tx,root),read(tx,teamRoot),read(tx,root+'/members/'+uid),read(tx,teamRoot+'/members/'+uid),read(tx,root+'/members/'+b.targetUid),read(tx,p)]);
+   check(org?.id===b.organizationId&&org.active===true&&team?.id===b.teamId&&team.organizationId===b.organizationId&&team.active===true&&canManageTeam({uid,organizationId:b.organizationId,teamId:b.teamId,member:actor,teamMembership:actorTeam}),'FORBIDDEN');
+   check(isActiveMember(b.targetUid,b.organizationId,target)&&targetTeam?.uid===b.targetUid&&targetTeam.organizationId===b.organizationId&&targetTeam.teamId===b.teamId&&targetTeam.status==='active'&&['leader','volunteer'].includes(targetTeam.role),'FORBIDDEN');
+   if(b.action!=='revoke'||targetTeam.role==='leader')check(actor.role==='admin','FORBIDDEN');
+   if(b.action==='promote')check(targetTeam.role==='volunteer','INVALID_FIELDS');
+   if(b.action==='demote')check(targetTeam.role==='leader','INVALID_FIELDS');
+   tx.update(ref(p),b.action==='revoke'?{status:'revoked',revokedAtMs:now(),revokedBy:uid}:{role:b.action==='promote'?'leader':'volunteer'});
+   tx.create(ref(root+'/accessAudit/'+newId()),{actorUid:uid,targetUid:b.targetUid,teamId:b.teamId,action:b.action,atMs:now()});return {status:'ok'};
+  });
+ }
+ const ops={memberDirectory,changeTeamMember,session:uid=>session(uid),requestChurch,ownerQueue:uid=>ownerQueue(uid),decideChurch,changeMember,manageQueue,
   issue:async(uid,b)=>{if(b.role==='leader'){await db.runTransaction(tx=>orgAdmin(tx,uid,b.organizationId));await targetGoogle(b.targetUid)}return invites.issue(uid,b)},redeem:(uid,b)=>invites.redeem(uid,b.code),revoke:(uid,b)=>invites.revoke(uid,b.code),decideJoin:(uid,b)=>invites.decideJoin(uid,b)};
  return async function handle({operation,authorization,body}={}){
   const headers={'Cache-Control':'no-store'};try{check(Object.hasOwn(ops,operation)&&body&&typeof body==='object'&&!Array.isArray(body),'INVALID_FIELDS');const uid=await verified(authorization);check(await reserve(uid,operation),'RATE_LIMITED');const data=await ops[operation](uid,body);return {status:200,headers,body:data}}
