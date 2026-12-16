@@ -73,15 +73,22 @@ function makeTeamInvites({db,newSecret,hashSecret,reserveAttempt,now=()=>Date.no
       // A leader invite never replaces an existing team role; explicit promotion is separate.
       check(!teamMember,'ALREADY_MEMBER');
       const identity={uid,organizationId:invite.organizationId,teamId:invite.teamId};
+      const directory=await read(tx,'users/'+uid+'/organizations/'+invite.organizationId);
+      const requestIndex='users/'+uid+'/accessRequests/'+invite.organizationId+'~'+invite.teamId;
+      const previousRequest=await read(tx,requestIndex);
+      check(!previousRequest||previousRequest.status!=='pending','ALREADY_PENDING');
       const approval=invite.role==='volunteer'&&(invite.requireApproval===true||s.team.inviteApprovalRequired===true);
       // Pending approval creates no active membership or privilege.
       if(approval){
         const pending=s.root+'/teams/'+invite.teamId+'/joinRequests/'+uid;
         check(!(await read(tx,pending)),'ALREADY_PENDING');
         tx.create(ref(pending),{...identity,status:'pending',requestedAtMs:now()});
+        tx.set(ref(requestIndex),{...identity,status:'pending',requestedAtMs:now()});
       }else{
         if(!member)tx.create(ref(memberPath),{uid,organizationId:invite.organizationId,role:'member',status:'active',permissions:[]});
         tx.create(ref(teamPath),{...identity,role:invite.role,status:'active'});
+        if(!directory)tx.create(ref('users/'+uid+'/organizations/'+invite.organizationId),{organizationId:invite.organizationId});
+        tx.set(ref(requestIndex),{...identity,status:'approved',decidedAtMs:now()});
       }
       tx.create(ref(receiptPath),{uid,redeemedAtMs:now()});
       tx.update(ref(invitePath),{uses:invite.uses+1,status:invite.uses+1>=invite.maxUses?'exhausted':'active'});
@@ -110,15 +117,18 @@ function makeTeamInvites({db,newSecret,hashSecret,reserveAttempt,now=()=>Date.no
       const pendingPath=root+'/teams/'+request.teamId+'/joinRequests/'+target;
       const memberPath=root+'/members/'+target,teamPath=root+'/teams/'+request.teamId+'/members/'+target;
       const pending=await read(tx,pendingPath),member=await read(tx,memberPath),teamMember=await read(tx,teamPath);
+      const directory=await read(tx,'users/'+target+'/organizations/'+request.organizationId);
       check(pending&&pending.uid===target&&pending.organizationId===request.organizationId&&pending.teamId===request.teamId&&pending.status==='pending','REQUEST_UNAVAILABLE');
       if(request.approved){
         check(!member||isActiveMember(target,request.organizationId,member),'FORBIDDEN');
         check(!teamMember,'ALREADY_MEMBER');
         if(!member)tx.create(ref(memberPath),{uid:target,organizationId:request.organizationId,role:'member',status:'active',permissions:[]});
         tx.create(ref(teamPath),{uid:target,organizationId:request.organizationId,teamId:request.teamId,role:'volunteer',status:'active'});
+        if(!directory)tx.create(ref('users/'+target+'/organizations/'+request.organizationId),{organizationId:request.organizationId});
       }
       const status=request.approved?'approved':'rejected';
       tx.update(ref(pendingPath),{status,decidedBy:uid,decidedAtMs:now()});
+      tx.set(ref('users/'+target+'/accessRequests/'+request.organizationId+'~'+request.teamId),{uid:target,organizationId:request.organizationId,teamId:request.teamId,status,decidedAtMs:now()});
       return {status};
     });
   }
