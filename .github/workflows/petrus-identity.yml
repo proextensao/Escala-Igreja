@@ -1,0 +1,50 @@
+name: Petrus - identidade e acesso
+on:
+  push:
+    branches: [petrus-homolog]
+    paths:
+      - 'petrus-preview/**'
+      - 'src/services/identity-runtime*'
+      - 'src/services/team-invites*'
+      - 'firebase/**'
+      - 'functions/api/identity/**'
+      - 'petrus-server.cjs'
+      - 'scripts/petrus-owner.cjs'
+      - '.github/workflows/petrus-identity.yml'
+      - 'package*.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  identity:
+    if: github.ref == 'refs/heads/petrus-homolog'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Dependências fixadas
+        run: npm ci
+      - name: Identidade e regressão 1
+        run: node --test
+      - name: Identidade e regressão 2
+        run: node --test
+      - name: Fronteira HTTP
+        run: node --test scripts/petrus-http-check.cjs
+      - name: Sintaxe frontend
+        run: |
+          node --check petrus-preview/app.mjs
+          node --check petrus-preview/workspace.mjs
+          node --check petrus-preview/identity-ui.mjs
+      - name: Regras Firestore
+        run: npm ci --prefix firebase/test
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Emulador Firestore isolado
+        run: npx --yes firebase-tools emulators:exec --only firestore --project demo-petrus --config firebase.petrus.json "npm --prefix firebase/test test"
