@@ -19,13 +19,22 @@ function roleLabel(member){return member?.role==="admin"?"Administrador geral":"
 function populatePicker(){const p=$("orgPicker");p.replaceChildren();for(const entry of state.directory){const option=el("option","",entry.name||entry.id);option.value=entry.id;p.append(option)}p.disabled=state.directory.length<2}
 function validViews(org){return org?[...(org.role==="admin"?["admin"]:[]),...(org.teams.some(t=>t.role==="leader")?["leader"]:[]),...(org.teams.some(t=>t.role==="leader"||t.role==="volunteer")?["volunteer"]:[]),"member"]:[]}
 const viewLabels={admin:"Administrador geral",leader:"Líder",volunteer:"Voluntário",member:"Membro"};
-function identityContext(error=""){setIdentity({user:state.user,session:state.session,organizationId:state.org?.id||null,error,refresh:loadAccess,choose:(id,view)=>loadChurch(id,view)})}
+function identityContext(error=""){setIdentity({user:state.user,session:state.session,organizationId:state.org?.id||null,view:state.view,error,refresh:loadAccess,choose:(id,view)=>loadChurch(id,view)})}
 async function loadAccess(){
  if(!state.user)return;const uid=state.user.uid,previous=state.org?.id,previousView=state.view,epoch=++state.epoch;
  state.scheduleEpoch++;state.org=null;state.member=null;state.teams=[];state.session=null;state.directory=[];state.view=null;show("workspace",false);$("orgPicker").disabled=true;
  gate("Verificando seu acesso","Validando a conta Google, as igrejas e as permissões.");show("identityGate",false);show("identityTop",false);
  try{
-  const session=await identityCall(state.user,"session");if(!same(epoch,uid))return;
+  let session;
+  for(let attempt=0;attempt<5;attempt++){
+   if(!same(epoch,uid))return;
+   try{session=await identityCall(state.user,"session");break}
+   catch(e){if(!same(epoch,uid))return;if(e?.message!=="IDENTITY_UNAVAILABLE"||attempt===4)throw e;
+    gate("Conectando ao Petrus","O servidor está iniciando. Isso pode levar cerca de um minuto. Aguarde.");
+    await new Promise(resolve=>setTimeout(resolve,5000));
+   }
+  }
+  if(!same(epoch,uid))return;
   if(session.uid!==uid||!Array.isArray(session.organizations)||!Array.isArray(session.joins))throw Error("INVALID_SESSION");
   state.session=session;state.directory=session.organizations.map(o=>({id:o.id,name:o.name}));populatePicker();show("identityGate",true);show("identityTop",true);identityContext();
   if(!state.directory.length){gate(session.owner?"Administração Petrus":"Bem-vindo ao Petrus",session.owner?"Acesse Minha conta e acessos para analisar as solicitações institucionais.":"Sua conta está autenticada. Entre com um convite de equipe ou solicite o cadastro da sua igreja.",true);return}
@@ -36,14 +45,15 @@ async function loadAccess(){
 async function loadChurch(id,requestedView=null){
  if(!state.user||!state.directory.some(x=>x.id===id))return;
  if($("teamDialog").open)$("teamDialog").close();
- const uid=state.user.uid,epoch=++state.epoch;state.scheduleEpoch++;state.org=null;state.member=null;state.teams=[];show("workspace",false);gate("Carregando igreja","Validando sua associação à igreja.");
+ const uid=state.user.uid,epoch=++state.epoch;state.scheduleEpoch++;state.org=null;state.member=null;state.teams=[];state.view=null;state.screen="dashboard";text("accountRole","");identityContext();show("workspace",false);gate("Carregando igreja","Validando sua associação à igreja.");
  try{
-  const [org,member,teams]=await Promise.all([F.getDoc(F.doc(db,"organizations",id)),F.getDoc(F.doc(db,"organizations",id,"members",uid)),F.getDocs(F.collection(db,"organizations",id,"teams"))]);
+  const [org,member,teams]=await Promise.all([F.getDocFromServer(F.doc(db,"organizations",id)),F.getDocFromServer(F.doc(db,"organizations",id,"members",uid)),F.getDocsFromServer(F.collection(db,"organizations",id,"teams"))]);
   if(!same(epoch,uid))return;
   if(!org.exists()||!member.exists()||org.data().active!==true||member.data().status!=="active"||member.data().uid!==uid||member.data().organizationId!==id||!["admin","member"].includes(member.data().role)){gate("Acesso indisponível","Sua associação à igreja não está ativa.",true);return}
   const access=state.session?.organizations.find(o=>o.id===id);const views=validViews(access);if(!views.length||access.role!==member.data().role)throw Error("INVALID_SESSION");
   state.view=views.includes(requestedView)?requestedView:views[0];
-  state.org={...org.data(),id};state.member=member.data();state.teams=teams.docs.filter(d=>d.data().organizationId===id&&d.data().id===d.id).map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt-BR"));
+  const visibleTeamIds=new Set(access.teams.filter(t=>state.view==="leader"?t.role==="leader":state.view==="volunteer"?["leader","volunteer"].includes(t.role):false).map(t=>t.id));
+  state.org={...org.data(),id};state.member=member.data();state.teams=teams.docs.filter(d=>d.data().organizationId===id&&d.data().id===d.id&&(state.view==="admin"||visibleTeamIds.has(d.id)&&d.data().active===true)).map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pt-BR"));
   show("gate",false);show("workspace",true);text("orgName",state.org.name||id);text("orgCrumb",state.org.name||id);text("accountRole",viewLabels[state.view]);identityContext();$("orgPicker").value=id;const canCreate=state.view==="admin"&&state.member.role==="admin"&&state.org.enabledModules?.includes("ministries")&&(id==="nacao-santa"||state.org.entitlements?.includes("ministries"));document.querySelectorAll(".admin-only").forEach(n=>n.hidden=!canCreate);
   renderTeams();renderScheduleOptions();renderCommunity();message();go(state.screen);
  }catch(e){if(same(epoch,uid))gate("Não foi possível abrir a igreja",denyMessage(e),true)}
@@ -60,12 +70,7 @@ function renderTeams(){
 function renderScheduleOptions(){const select=$("scheduleTeam");clear(select);for(const t of state.teams.filter(t=>t.active===true)){const opt=el("option","",t.name);opt.value=t.id;select.append(opt)}select.disabled=!select.options.length;$("scheduleSearch").disabled=select.disabled;const now=new Date();$("scheduleMonth").value=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");clear($("scheduleResult"));$("scheduleResult").append(el("p","muted","Selecione o ministério e a competência."))}
 function renderCommunity(){const list=$("communityModules");clear(list);const available=[["announcements","Avisos da igreja"],["events","Agenda e eventos"],["prayerRequests","Pedidos de oração"],["pastoralCare","Fale com a liderança"],["devotionals","Mensagens diárias"],["birthdays","Aniversariantes"],["rides","Caronas"],["donations","Doações"],["solidarityNetwork","Rede de solidariedade"]];for(const [key,name] of available){if(!state.org.enabledModules?.includes(key))continue;const row=el("div","listrow");row.append(el("span","iconbox","◇"),el("strong","",name),el("span","tag","Integração pendente"));list.append(row)}if(!list.children.length)empty(list,"Nenhum serviço habilitado","A administração poderá liberar os módulos da sua igreja.")}
 function openTeam(){if(!activeOrg()||state.view!=="admin"||state.member.role!=="admin")return;text("teamError","");$("teamForm").reset();$("teamDialog").showModal();$("teamName").focus()}
-async function createTeam(e){
- e.preventDefault();if(!activeOrg()||state.member.role!=="admin")return;const uid=state.user.uid,epoch=state.epoch,org=state.org.id,name=$("teamName").value.trim();if(name.length<2||name.length>70){text("teamError","Informe de 2 a 70 caracteres.");return}if(state.teams.some(t=>String(t.name).toLocaleLowerCase("pt-BR")===name.toLocaleLowerCase("pt-BR"))){text("teamError","Já existe um ministério com esse nome.");return}
- $("saveTeam").disabled=true;text("teamError","");
- try{const ref=F.doc(F.collection(db,"organizations",org,"teams"));await F.setDoc(ref,{id:ref.id,organizationId:org,name,active:true,createdBy:uid,createdAt:F.serverTimestamp(),allowUnfilledPublication:false});if(!same(epoch,uid))return;$("teamDialog").close();await loadChurch(org);if(state.org?.id===org&&state.user?.uid===uid){go("teams");message("Ministério cadastrado com sucesso.");}}
- catch(err){if(same(epoch,uid))text("teamError",denyMessage(err));}finally{$("saveTeam").disabled=false}
-}
+function createTeam(e){e.preventDefault();text("teamError","Cadastro em revisão: aguarda integração transacional para impedir nomes duplicados.");}
 async function readSchedule(e){
  e.preventDefault();if(!activeOrg())return;const uid=state.user.uid,epoch=state.epoch,request=++state.scheduleEpoch,org=state.org.id,team=$("scheduleTeam").value,month=$("scheduleMonth").value;
  if(!state.teams.some(t=>t.id===team)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return;
